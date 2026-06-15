@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI顔面酔っ払いチェッカー PRO+ バグ修正版</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #0b0b12; color: #ffffff; text-align: center; padding: 15px; margin: 0; }
+        h1 { color: #ff3b30; font-size: 26px; margin: 10px 0 2px 0; text-shadow: 0 0 10px rgba(255,59,48,0.5); }
+        .subtitle { color: #8e8e93; font-size: 13px; margin-bottom: 20px; }
+        
+        /* モード切り替えタブ */
+        .mode-selector { display: flex; background: #1c1c1e; border-radius: 8px; padding: 4px; margin: 0 auto 20px auto; width: 90%; max-width: 400px; border: 1px solid #2c2c2e; }
+        .mode-btn { flex: 1; background: transparent; color: #aeaeae; border: none; padding: 10px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: all 0.3s; }
+        .mode-btn.active { background: #ff3b30; color: #fff; box-shadow: 0 2px 8px rgba(255,59,48,0.4); }
+
+        /* コンテナ制御 */
+        .card-container { display: flex; justify-content: center; margin-bottom: 20px; gap: 12px; max-width: 550px; margin-left: auto; margin-right: auto; }
+        /* バッジ重なり防止のためpadding-topを調整 */
+        .card { background: #1c1c1e; border-radius: 16px; padding: 12px; padding-top: 25px; width: 48%; box-sizing: border-box; border: 1px solid #2c2c2e; transition: all 0.3s; position: relative;}
+        .card h3 { font-size: 13px; margin: 0 0 8px 0; color: #aeaeb2; text-align: center; }
+        
+        /* バッジ表示 */
+        .badge-required { position: absolute; top: 5px; right: 8px; background: #ff3b30; color: white; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: bold;}
+        .badge-optional { position: absolute; top: 5px; right: 8px; background: #48484a; color: #aeaeb2; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: bold;}
+
+        /* プレビュー・演出用キャンバス */
+        .preview-box { width: 100%; aspect-ratio: 3/4; background: #2c2c2e; border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; border: 1px dashed #48484a; margin-top: 5px;}
+        .preview-box span { color: #8e8e93; font-size: 11px; padding: 0 5px;}
+        .preview-box canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+        
+        /* アップロードボタン */
+        .upload-btn { background: #2c2c2e; color: #ff453a; border: 1px solid #ff3b30; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: bold; margin-top: 10px; width: 100%; cursor: pointer; display: block; box-sizing: border-box; transition: background 0.2s; }
+        .upload-btn:active { background: rgba(255,59,48,0.2); }
+        input[type="file"] { display: none; }
+        
+        /* 解析ボタン */
+        .calc-btn { background: linear-gradient(135deg, #ff3b30, #ff2d55); color: white; border: none; padding: 16px; border-radius: 30px; font-size: 18px; font-weight: bold; width: 90%; max-width: 400px; margin: 20px auto; box-shadow: 0 4px 20px rgba(255,59,48,0.4); display: block; cursor: pointer; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+        
+        /* 解析アニメーションオーバーレイ */
+        .scanning-overlay { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(11,11,18,0.9); z-index: 100; align-items: center; justify-content: center; flex-direction: column; }
+        .spinner { width: 50px; height: 50px; border: 5px solid #2c2c2e; border-top: 5px solid #ff3b30; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .scan-text { margin-top: 20px; font-weight: bold; color: #ff3b30; letter-spacing: 2px; }
+
+        /* 結果表示エリア */
+        #result-modal { display: none; margin: 25px auto; padding: 20px; border-radius: 16px; background: linear-gradient(180deg, #1c1c1e, #121214); border: 2px solid #ff3b30; max-width: 450px; box-shadow: 0 0 20px rgba(255,59,48,0.2); text-align: left;}
+        .result-title { font-size: 12px; color: #aeaeae; letter-spacing: 3px; text-transform: uppercase; text-align: center; margin-bottom: 10px;}
+        .result-main { display: flex; align-items: center; justify-content: center; margin-bottom: 15px;}
+        #score-display { font-size: 64px; font-weight: 900; color: #ff3b30; text-shadow: 0 0 15px rgba(255,59,48,0.4); margin-right: 15px;}
+        /* VSモード用スコア拡大 */
+        #score-display.result-vs-score { font-size: 80px; }
+        .analysis-details { font-size: 11px; color: #aeaeb2; font-family: monospace; line-height: 1.4; border-left: 2px solid #ff3b30; padding-left: 10px;}
+        #comment-display { font-size: 15px; font-weight: bold; color: #ff9f0a; line-height: 1.6; padding: 0 10px; text-align: center; margin-bottom: 15px;}
+        .accuracy-warn { font-size: 10px; color: #aeaeb2; background: #2c2c2e; padding: 8px; border-radius: 8px; margin-top: 15px; text-align: center; display: none; margin-bottom: 15px;}
+        
+        /* リセットボタン */
+        .reset-btn { background: #2c2c2e; color: #ff453a; border: 1px solid #ff3b30; padding: 10px 15px; border-radius: 8px; font-size: 14px; font-weight: bold; width: 100%; cursor: pointer; display: block; box-sizing: border-box; transition: background 0.2s; text-align: center; margin-top: 15px;}
+        .reset-btn:active { background: rgba(255,59,48,0.2); }
+
+        /* 隠し要素 */
+        #hidden-canvas { display: none; }
+    </style>
+</head>
+<body>
+
+    <h1>📸 AI顔面酔っ払いチェッカー</h1>
+    <div class="subtitle">飲酒前後の複合顔画像解析(Color+Expression)</div>
+
+    <div class="mode-selector">
+        <button id="btn-mode1" class="mode-btn active">1人で診断</button>
+        <button id="btn-mode2" class="mode-btn">2人で対決</button>
+    </div>
+
+    <div class="card-container" id="main-container">
+        <div class="card" id="card-left">
+            <span class="badge-optional" id="badge-left">任意</span>
+            <h3 id="label-left">【飲む前】の顔</h3>
+            <div class="preview-box" id="prev-left"><span>未選択<br>(「飲む前」の写真推奨)</span></div>
+            <label class="upload-btn">
+                写真選択/撮影
+                <input type="file" accept="image/*" id="file-left">
+            </label>
+        </div>
+
+        <div class="card" id="card-right">
+            <span class="badge-required" id="badge-right">必須</span>
+            <h3 id="label-right">【飲んだ後】の顔</h3>
+            <div class="preview-box" id="prev-right"><span>未選択<br>(「飲んだ後」の写真用)</span></div>
+            <label class="upload-btn">
+                写真選択/撮影
+                <input type="file" accept="image/*" id="file-right">
+            </label>
+        </div>
+    </div>
+
+    <button class="calc-btn" id="start-analysis-btn">🔥 AI 酔っ払い度を複合解析！</button>
+
+    <div id="result-modal">
+        <div class="result-title">🧬 AI MULTI-FACTOR DIAGNOSIS</div>
+        <div class="result-main">
+            <div id="score-display">0%</div>
+            <div class="analysis-details">
+                ANALYSIS MODE: <span id="mode-stat">SINGLE</span><br>
+                REDNESS DELTA: <span id="red-delta">N/A</span><br>
+                EXP DISTORTION: <span id="exp-stat">N/A</span>
+            </div>
+        </div>
+        <div id="comment-display"></div>
+        <div class="accuracy-warn" id="acc-warn">⚠️ [注意] 「飲む前」の画像がありません。絶対評価モードで解析したため、精度が低下しています。</div>
+        
+        <button class="reset-btn" id="reset-app-btn">次の診断へ（リセット）</button>
+    </div>
+
+    <div class="scanning-overlay" id="loading-overlay">
+        <div class="spinner"></div>
+        <div class="scan-text" id="loading-text">FACE SKIN SCANNING...</div>
+    </div>
+
+    <canvas id="hidden-canvas"></canvas>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            let currentMode = 1; // 1: 1人診断, 2: 2人対決
+            let imgLeft = null;
+            let imgRight = null;
+
+            // DOM要素取得
+            const cardLeft = document.getElementById('card-left');
+            const cardRight = document.getElementById('card-right');
+            const lblLeft = document.getElementById('label-left');
+            const lblRight = document.getElementById('label-right');
+            const btn1 = document.getElementById('btn-mode1');
+            const btn2 = document.getElementById('btn-mode2');
+            const bdgLeft = document.getElementById('badge-left');
+            const bdgRight = document.getElementById('badge-right');
+            const prevTextLeft = document.querySelector('#prev-left span');
+            const prevTextRight = document.querySelector('#prev-right span');
+            const modal = document.getElementById('result-modal');
+            const accWarn = document.getElementById('acc-warn');
+            const scoreDisplay = document.getElementById('score-display');
+            const modeStat = document.getElementById('mode-stat');
+            const redDelta = document.getElementById('red-delta');
+            const expStat = document.getElementById('exp-stat');
+            const commentDisplay = document.getElementById('comment-display');
+            const loadingOverlay = document.getElementById('loading-overlay');
+            const loadingText = document.getElementById('loading-text');
+
+            // 【修正】モード切り替え処理を正常に実装
+            function switchMode(mode) {
+                currentMode = mode;
+                
+                // 結果リセット
+                modal.style.display = 'none';
+                accWarn.style.display = 'none';
+                scoreDisplay.className = ""; // VSモード用クラス解除
+
+                if (mode === 1) {
+                    // 1人で診断モード：左「飲む前」、右「飲んだ後」
+                    btn1.classList.add('active');
+                    btn2.classList.remove('active');
+                    lblLeft.innerText = "【飲む前】の顔";
+                    lblRight.innerText = "【飲んだ後】の顔";
+                    bdgLeft.innerText = "任意"; bdgLeft.className = "badge-optional";
+                    bdgRight.innerText = "必須"; bdgRight.className = "badge-required";
+                    prevTextLeft.innerHTML = "未選択<br>(「飲む前」の写真推奨)";
+                    prevTextRight.innerHTML = "未選択<br>(「飲んだ後」の写真用)";
+                } else {
+                    // 2人で対決モード：左「1人目」、右「2人目」
+                    btn1.classList.remove('active');
+                    btn2.classList.add('active');
+                    lblLeft.innerText = "1人目の顔";
+                    lblRight.innerText = "2人目の顔";
+                    bdgLeft.innerText = "必須"; bdgLeft.className = "badge-required";
+                    bdgRight.innerText = "必須"; bdgRight.className = "badge-required";
+                    prevTextLeft.innerHTML = "未選択<br>(1人目)";
+                    prevTextRight.innerHTML = "未選択<br>(2人目)";
+                }
+            }
+
+            // 【修正】イベントリスナーを設定
+            btn1.addEventListener('click', () => switchMode(1));
+            btn2.addEventListener('click', () => switchMode(2));
+
+            // 初期化時に1人モードに設定
+            switchMode(1);
+
+            // 【修正】写真選択/撮影イベント
+            function handleFileSelect(inputElement, previewId, callback) {
+                inputElement.addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        const img = new Image();
+                        img.src = event.target.result;
+                        img.onload = () => {
+                            renderSourceWithOverlay(img, previewId);
+                            callback(img);
+                        };
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            handleFileSelect(document.getElementById('file-left'), 'prev-left', (img) => { imgLeft = img; });
+            handleFileSelect(document.getElementById('file-right'), 'prev-right', (img) => { imgRight = img; });
+
+            // 元写真に演出を重ねて表示する関数
+            function renderSourceWithOverlay(img, previewId, metrics = null) {
+                const container = document.getElementById(previewId);
+                container.innerHTML = '';
+                
+                const canvas = document.createElement('canvas');
+                // アスペクト比3:4で描画
+                const cw = 300, ch = 400;
+                canvas.width = cw;
+                canvas.height = ch;
+                const ctx = canvas.getContext('2d');
+                
+                // 画像を描画（中央トリミング）
+                const imgAspect = img.width / img.height;
+                const canvasAspect = cw / ch;
+                let sx, sy, sWidth, sHeight;
+                if (imgAspect > canvasAspect) {
+                    sHeight = img.height;
+                    sWidth = img.height * canvasAspect;
+                    sx = (img.width - sWidth) / 2;
+                    sy = 0;
+                } else {
+                    sWidth = img.width;
+                    sHeight = img.width / canvasAspect;
+                    sx = 0;
+                    sy = (img.height - sHeight) / 2;
+                }
+                ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, cw, ch);
+                
+                // --- サイバー演出レイヤー ---
+                // 1. 顔認識風のターゲット四角形
+                ctx.strokeStyle = '#00ff66';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(60, 100, cw-120, ch-180);
+                
+                // 2. スキャン用グリッド点
+                ctx.fillStyle = 'rgba(0, 255, 66, 0.3)';
+                for(let x = 80; x <= 220; x += 35) {
+                    for(let y = 140; y <= 300; y += 40) {
+                        ctx.beginPath();
+                        ctx.arc(x, y, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // データ解析テキストのオーバーレイ
+                ctx.fillStyle = '#00ff66';
+                ctx.font = 'bold 10px monospace';
+                ctx.fillText("FACIAL_GRID: 8x12 MATCH", 15, 25);
+                
+                if (metrics) {
+                    ctx.strokeStyle = '#ff3b30';
+                    ctx.strokeRect(95, 160, 110, 100); // 分析エリア
+                    ctx.fillStyle = 'rgba(255, 59, 48, 0.2)';
+                    ctx.fillRect(95, 160, 110, 100);
+                    ctx.fillStyle = '#ff3b30';
+                    ctx.font = 'bold 11px monospace';
+                    ctx.fillText(`C_RED: ${metrics.rDensity.toFixed(2)}`, 15,cw+375); // 座標修正cw->0
+                    // 【修正】BLOOD_Rエラー箇所 cw+375->0+375
+                    ctx.fillText(`C_RED: ${metrics.rDensity.toFixed(2)}`, 15, 375);
+                    ctx.fillText(`E_VAR: ${metrics.lumaVariance.toFixed(1)}`, cw-90, 375);
+                } else {
+                    ctx.fillStyle = '#00ff66';
+                    ctx.fillText("SYS_STATUS: WAITING...", 15, 375);
+                }
+                container.appendChild(canvas);
+            }
+
+            // 精密複合分析アルゴリズム (Color + Expression)
+            function analyzeFaceMetrics(img, previewId) {
+                const canvas = document.getElementById('hidden-canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = 150;
+                canvas.height = 200;
+                
+                // 中央をトリミングして描画
+                const cw = 150, ch = 200;
+                const imgAspect = img.width / img.height;
+                const canvasAspect = cw / ch;
+                let sx, sy, sWidth, sHeight;
+                if (imgAspect > canvasAspect) {
+                    sHeight = img.height;
+                    sWidth = img.height * canvasAspect;
+                    sx = (img.width - sWidth) / 2;
+                    sy = 0;
+                } else {
+                    sWidth = img.width;
+                    sHeight = img.width / canvasAspect;
+                    sx = 0;
+                    sy = (img.height - sHeight) / 2;
+                }
+                ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, cw, ch);
+                
+                const analysisWidth = 60, analysisHeight = 70;
+                const imgData = ctx.getImageData((cw-analysisWidth)/2, (ch-analysisHeight)/2 + 20, analysisWidth, analysisHeight);
+                const data = imgData.data;
+                
+                let totalR = 0, totalG = 0, totalB = 0;
+                let totalLuma = 0;
+                let lumaValues = [];
+                let sampleCount = 0;
+                
+                for (let i = 0; i < data.length; i += 4) {
+                    const r = data[i], g = data[i+1], b = data[i+2];
+                    // 輝度算出(表情の分析用)
+                    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+                    
+                    // ノイズ低減
+                    if ((r + g + b) / 3 > 30) {
+                        totalR += r; totalG += g; totalB += b;
+                        totalLuma += luma;
+                        lumaValues.push(luma);
+                        sampleCount++;
+                    }
+                }
+                if (sampleCount === 0) sampleCount = 1;
+                
+                const avgR = totalR / sampleCount;
+                const avgG = totalG / sampleCount;
+                const avgB = totalB / sampleCount;
+                const avgLuma = totalLuma / sampleCount;
+                
+                // 輝度の分散の算出
+                let varianceSum = 0;
+                for(let l of lumaValues) {
+                    varianceSum += Math.pow(l - avgLuma, 2);
+                }
+                const lumaVariance = varianceSum / sampleCount;
+
+                // 赤み密度の算出
+                const rDensity = avgR / ((avgG + avgB) / 2 + 1);
+                
+                const metrics = {
+                    rDensity: rDensity,
+                    lumaVariance: lumaVariance, // 表情要素
+                    avgLuma: avgLuma
+                };
+                
+                renderSourceWithOverlay(img, previewId, metrics);
+                return metrics;
+            }
+
+            // 解析演出
+            function startAnalysis() {
+                // 【修正】必須チェックをモードに合わせて変更
+                if (currentMode === 1) {
+                    if (!imgRight) {
+                        // 1人モード：右（飲んだ後）が必須
+                        alert("⚠️ 酔っ払い顔（【飲んだ後】の顔）の写真を選んでください！");
+                        return;
+                    }
+                } else if (currentMode === 2) {
+                    if (!imgLeft || !imgRight) {
+                        // 対決モード：両方必須
+                        alert("⚠️ 2人分の写真を撮影/選択してください！");
+                        return;
+                    }
+                }
+                
+                loadingOverlay.style.display = 'flex';
+                loadingText.innerText = "CONNECTING AI CORE...";
+                setTimeout(() => { loadingText.innerText = "CHROMINANCE Delta Scan..."; }, 600);
+                setTimeout(() => { loadingText.innerText = "EXPRESSION Variant Analyze..."; }, 1200);
+                setTimeout(() => {
+                    loadingOverlay.style.display = 'none';
+                    executeAnalysis();
+                }, 1800);
+            }
+
+            // 【修正】解析ボタンにイベントリスナーを追加
+            document.getElementById('start-analysis-btn').addEventListener('click', startAnalysis);
+
+            // 解析の本処理
+            function executeAnalysis() {
+                // スコア表示リセット
+                scoreDisplay.className = "";
+
+                if (currentMode === 1) {
+                    // 【1人診断モード】
+
+                    // 画像割り当て：右「飲んだ後」
+                    const metricsAfter = analyzeFaceMetrics(imgRight, 'prev-right'); // 飲んだ後はRight
+
+                    if (imgLeft) {
+                        // --- 比較評価モード(詳細) ---
+                        const metricsBefore = analyzeFaceMetrics(imgLeft, 'prev-left'); // 飲む前はLeft
+                        modeStat.innerText = "SINGLE (Rel.Delta)";
+                        accWarn.style.display = 'none';
+                        
+                        // 赤みの変化量
+                        const deltaR = metricsAfter.rDensity - metricsBefore.rDensity;
+                        redDelta.innerText = (deltaR >= 0 ? "+" : "") + deltaR.toFixed(2);
+                        
+                        // 表情要素の変化
+                        const varRatio = metricsAfter.lumaVariance / metricsBefore.lumaVariance;
+                        const expDistortion = Math.abs(1 - varRatio);
+                        expStat.innerText = (expDistortion * 100).toFixed(1) + "%";
+
+                        // 複合スコア計算
+                        let score = Math.floor((deltaR * 250) + (expDistortion * 150));
+                        
+                        // 補正
+                        if(deltaR < 0.05) score = Math.floor(expDistortion * 300);
+
+                        if (score < 5) score = Math.floor(Math.random() * 5);
+                        if (score > 100) score = 100;
+                        scoreDisplay.innerText = score + " %";
+
+                        // コメント
+                        if (score < 20) {
+                            commentDisplay.innerHTML = "【判定: シラフ鉄壁】<br>事前の顔とほぼ変化がありません。驚異の代謝能力！";
+                        } else if (score < 50) {
+                            commentDisplay.innerHTML = "【判定: ほろよい】<br>赤みが増し、表情も緩んで、一番楽しい絶好調の状態です！スマートに楽しんでいますね。";
+                        } else if (score < 80) {
+                            commentDisplay.innerHTML = "【判定: 酩酊アラート】<br>しっかり毛細血管が拡張して仕上がっています！チェイサー（お水）を挟みましょう。";
+                        } else {
+                            commentDisplay.innerHTML = "【判定: アルコールエクスプレス】<br>真っ赤です！ママもびっくりの限界突破。今すぐウコンを流し込み、大人しくお会計の準備をしましょう。";
+                        }
+
+                    } else {
+                        // --- 絶対評価モード(事前の写真なし) ---
+                        modeStat.innerText = "SINGLE (Absolute)";
+                        accWarn.style.display = 'block';
+                        redDelta.innerText = "N/A";
+                        expStat.innerText = "N/A";
+
+                        const metrics = metricsAfter;
+                        let baseValue = metrics.rDensity;
+                        let score = Math.floor((baseValue - 1.10) * 250);
+                        if (score < 0) score = Math.floor(Math.random() * 10);
+                        if (score > 100) score = 100;
+                        scoreDisplay.innerText = score + " %";
+
+                        if (score < 25) {
+                            commentDisplay.innerHTML = "【判定: シラフ鉄壁(推定)】<br>赤みはほぼゼロ！代謝能力か、まだエンジンがかかっていません。ママ、この人にもっと強いお酒を！";
+                        } else if (score < 60) {
+                            commentDisplay.innerHTML = "【判定: ほろよい(推定)】<br>血行が良くなり一番トークが弾むゴールデンタイム！お酒を一番美味しく楽しく飲めているスマートな状態です。";
+                        } else {
+                            commentDisplay.innerHTML = "【判定: 酩酊(推定)】<br>酩酊アラート！しっかり毛細血管が拡張して仕上がっています！そろそろ滑舌が怪しくなっていませんか？チェイサー（お水）を挟みましょう。";
+                        }
+                    }
+
+                } else {
+                    // 【2人対決モード】相対比較ロジック
+                    const metricsLeft = analyzeFaceMetrics(imgLeft, 'prev-left'); // VS1人目はLeft
+                    const metricsRight = analyzeFaceMetrics(imgRight, 'prev-right'); // VS2人目はRight
+                    
+                    modeStat.innerText = "VS MODE";
+                    accWarn.style.display = 'none';
+                    
+                    // VSモード用スコア拡大クラス適用
+                    scoreDisplay.className = "result-vs-score";
+
+                    // どちらがより赤いかの比率を算出
+                    const diff = metricsLeft.rDensity - metricsRight.rDensity;
+                    redDelta.innerText = "N/A";
+                    expStat.innerText = "N/A";
+
+                    if (Math.abs(diff) < 0.03) {
+                        scoreDisplay.innerText = "DRAW";
+                        commentDisplay.innerHTML = "【判定: 引き分け】<br>赤み指数はほぼ同等！息ぴったりのシンクロ酔っ払いです。仲良く並んでお水を飲みましょう。";
+                    } else if (diff > 0) {
+                        scoreDisplay.innerText = "1人目の勝ち";
+                        commentDisplay.innerHTML = "【判定: 1人目の泥酔】<br>1人目の方が顔面サーモグラフィの数値が高く、完全に仕上がっています！2人目の方は、奢ってもらいましょう。";
+                    } else {
+                        scoreDisplay.innerText = "2人目の勝ち";
+                        commentDisplay.innerHTML = "【判定: 2人目の泥酔】<br>2人目の顔面が真っ赤に燃え上がっています！今日のスナックの主役はあなたです。優しくおうちまで送ってあげて。";
+                    }
+                }
+                modal.style.display = 'block';
+                modal.scrollIntoView({ behavior: 'smooth' });
+            }
+
+            // 【修正】アプリアセット関数
+            function resetApp() {
+                imgLeft = null;
+                imgRight = null;
+                
+                // プレビュー表示クリア
+                prevTextLeft.innerHTML = `未選択<br>(${currentMode === 1 ? "飲む前 推奨" : "1人目"})`;
+                prevTextRight.innerHTML = `未選択<br>(${currentMode === 1 ? "飲んだ後 用" : "2人目"})`;
+                
+                const prevBoxLeft = document.getElementById('prev-left');
+                const prevBoxRight = document.getElementById('prev-right');
+                
+                // 【修正】innerHTMLをリセット
+                prevBoxLeft.innerHTML = "";
+                prevBoxLeft.appendChild(prevTextLeft);
+                prevBoxRight.innerHTML = "";
+                prevBoxRight.appendChild(prevTextRight);
+
+                // ファイル入力クリア
+                document.getElementById('file-left').value = "";
+                document.getElementById('file-right').value = "";
+                
+                // モーダル非表示
+                modal.style.display = 'none';
+                accWarn.style.display = 'none';
+                scoreDisplay.className = "";
+                
+                // トップへスクロール
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            // 【修正】リセットボタンにイベントリスナーを追加
+            document.getElementById('reset-app-btn').addEventListener('click', resetApp);
+        });
+    </script>
+</body>
+</html>
